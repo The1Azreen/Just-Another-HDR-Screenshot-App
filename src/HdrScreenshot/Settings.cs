@@ -20,12 +20,16 @@ public sealed class Settings
     public bool AutoSave { get; set; }
     public bool CopyToClipboard { get; set; } = true;
     public bool Hotkeys { get; set; } = true;
+    public bool RunInTray { get; set; } = true;
+    public bool TrayHintShown { get; set; }
 
     public static string DefaultFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "HDR Screenshots");
 
-    private static string FilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HDRScreenshot", "settings.json");
+    public static string DataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HDRScreenshot");
+
+    private static string FilePath => Path.Combine(DataFolder, "settings.json");
 
     private static readonly JsonSerializerOptions Json = new()
     {

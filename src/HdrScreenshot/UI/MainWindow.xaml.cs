@@ -38,6 +38,10 @@ public partial class MainWindow : Window
     private double _viewerWhite;
 
     private Point? _panStart;
+
+    private TrayIcon? _tray;
+    private bool _exiting;
+    private string? _engineError;
     private Point _panOrigin;
 
     public MainWindow()
@@ -61,6 +65,37 @@ public partial class MainWindow : Window
         DisableTransitions(_hwnd);             // hide instantly before screen captures
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
         if (_settings.Hotkeys) RegisterHotkeys();
+
+        // Created here rather than on Loaded so hotkeys work when started hidden in the tray
+        try
+        {
+            if (!CaptureEngine.IsSupported) throw new PlatformNotSupportedException("Windows.Graphics.Capture isn't available. Windows 10 2004 or newer is required.");
+            _engine = new CaptureEngine();
+        }
+        catch (Exception ex) { _engineError = ex.Message; }
+
+        _tray = new TrayIcon();
+        _tray.OpenRequested += BringToFront;
+        _tray.CaptureRegionRequested += () => _ = FromTray(HotkeyRegion);
+        _tray.CaptureScreenRequested += () => _ = FromTray(HotkeyScreen);
+        _tray.ExitRequested += ExitApp;
+        _tray.AutostartChanged += on => { if (IsLoaded) AutostartCheck.IsChecked = on; };
+        System.Windows.Application.Current.SessionEnding += (_, _) => _exiting = true;
+    }
+
+    /// <summary>Starts in the tray: creates the window handle (hotkeys, capture engine) without showing anything.</summary>
+    public void StartHidden() => new WindowInteropHelper(this).EnsureHandle();
+
+    private async Task FromTray(int hotkey)
+    {
+        await Task.Delay(200);   // let the tray menu disappear before the screen is grabbed
+        await OnHotkey(hotkey);
+    }
+
+    private void ExitApp()
+    {
+        _exiting = true;
+        Close();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -91,15 +126,13 @@ public partial class MainWindow : Window
         EmptyHint.Text = "Pick a source and press Capture,\nor press Ctrl+Alt+S anywhere to grab a region.";
         UpdateOutputButtons();
 
-        try
-        {
-            if (!CaptureEngine.IsSupported) throw new PlatformNotSupportedException("Windows.Graphics.Capture isn't available. Windows 10 2004 or newer is required.");
-            _engine = new CaptureEngine();
-        }
-        catch (Exception ex)
+        TrayCheck.IsChecked = _settings.RunInTray;
+        AutostartCheck.IsChecked = Autostart.IsEnabled;
+
+        if (_engine == null)
         {
             CaptureButton.IsEnabled = false;
-            EmptyHint.Text = "Screen capture is unavailable on this PC:\n" + ex.Message;
+            EmptyHint.Text = "Screen capture is unavailable on this PC:\n" + _engineError;
         }
 
         RefreshDisplays();
@@ -110,6 +143,22 @@ public partial class MainWindow : Window
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _settings.Save();
+        if (!_exiting && _settings.RunInTray)
+        {
+            // Keep running so the hotkeys keep working; Exit is in the tray menu
+            e.Cancel = true;
+            Hide();
+            if (!_settings.TrayHintShown)
+            {
+                _settings.TrayHintShown = true;
+                _settings.Save();
+                _tray?.ShowBalloon("HDR Screenshot is still running",
+                    "Hotkeys keep working. Click the tray icon to open it, or right-click it to exit.");
+            }
+            return;
+        }
+        _tray?.Dispose();
+        _tray = null;
         UnregisterHotKey(_hwnd, HotkeyRegion);
         UnregisterHotKey(_hwnd, HotkeyWindow);
         UnregisterHotKey(_hwnd, HotkeyScreen);
@@ -215,6 +264,14 @@ public partial class MainWindow : Window
         _settings.HideWhileCapturing = HideCheck.IsChecked == true;
         _settings.AutoSave = AutoSaveCheck.IsChecked == true;
         _settings.CopyToClipboard = ClipboardCheck.IsChecked == true;
+        _settings.RunInTray = TrayCheck.IsChecked == true;
+    }
+
+    private void Autostart_Click(object sender, RoutedEventArgs e)
+    {
+        try { Autostart.Set(AutostartCheck.IsChecked == true); }
+        catch (Exception ex) { SetStatus("Couldn't change Start with Windows: " + ex.Message, "Bad"); }
+        AutostartCheck.IsChecked = Autostart.IsEnabled;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyWindowFilter();
@@ -392,7 +449,7 @@ public partial class MainWindow : Window
         if (TabViewer.IsChecked == true) await RefreshViewer();
     }
 
-    private void BringToFront()
+    public void BringToFront()
     {
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
