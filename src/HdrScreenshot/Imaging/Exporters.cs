@@ -10,7 +10,7 @@ using WicPixelFormat = Vortice.WIC.PixelFormat;
 
 namespace HdrScreenshot.Imaging;
 
-public enum ExportFormat { Jxr, HdrPng, Png, Jpg, HdrAndSdr }
+public enum ExportFormat { Jxr, HdrPng, Png, Jpg, HdrAndSdr, UltraHdr }
 
 public static class Exporters
 {
@@ -20,6 +20,7 @@ public static class Exporters
         ExportFormat.HdrPng => "16-bit BT.2020 PQ PNG. HDR in Chrome and Edge, but Windows Photos ignores the HDR tag and shows it washed out (use JXR there).",
         ExportFormat.Png => "Tone-mapped 8-bit sRGB PNG. Looks right everywhere: Discord, browsers, editors.",
         ExportFormat.Jpg => "Tone-mapped sRGB JPEG at quality 95. Small files for sharing.",
+        ExportFormat.UltraHdr => "Ultra HDR JPEG: the tone-mapped image plus an HDR gain map. HDR in Chrome, Edge and on Android; an ordinary JPEG everywhere else.",
         _ => "Both: a lossless HDR .jxr plus a tone-mapped SDR .png side by side.",
     };
 
@@ -40,6 +41,7 @@ public static class Exporters
             case ExportFormat.HdrPng: Add(".png", p => SaveHdrPng(img, p)); break;
             case ExportFormat.Png: Add(".png", p => SaveSdr(sdrBgra(), img.Width, img.Height, p, jpeg: false)); break;
             case ExportFormat.Jpg: Add(".jpg", p => SaveSdr(sdrBgra(), img.Width, img.Height, p, jpeg: true)); break;
+            case ExportFormat.UltraHdr: Add(".jpg", p => UltraHdr.Save(img, sdrBgra(), p)); break;
             case ExportFormat.HdrAndSdr:
                 Add(".jxr", p => SaveJxr(img, p));
                 Add(".png", p => SaveSdr(sdrBgra(), img.Width, img.Height, p, jpeg: false));

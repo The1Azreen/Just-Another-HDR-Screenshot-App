@@ -120,7 +120,7 @@ public partial class MainWindow : Window
         (_settings.Format switch
         {
             ExportFormat.Jxr => FmtJxr, ExportFormat.HdrPng => FmtHdrPng, ExportFormat.Png => FmtPng,
-            ExportFormat.Jpg => FmtJpg, _ => FmtBoth,
+            ExportFormat.Jpg => FmtJpg, ExportFormat.UltraHdr => FmtUltraHdr, _ => FmtBoth,
         }).IsChecked = true;
         ExposureSlider.Value = _settings.Exposure;
         CursorCheck.IsChecked = _settings.IncludeCursor;
@@ -600,6 +600,7 @@ public partial class MainWindow : Window
     private void Format_Checked(object sender, RoutedEventArgs e)
     {
         _settings.Format = sender == FmtJxr ? ExportFormat.Jxr : sender == FmtHdrPng ? ExportFormat.HdrPng
+                         : sender == FmtUltraHdr ? ExportFormat.UltraHdr
                          : sender == FmtPng ? ExportFormat.Png : sender == FmtJpg ? ExportFormat.Jpg : ExportFormat.HdrAndSdr;
         if (FormatHint != null) FormatHint.Text = Exporters.Describe(_settings.Format);
         QueueSave();

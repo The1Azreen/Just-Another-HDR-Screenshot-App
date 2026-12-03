@@ -272,9 +272,11 @@
                         <!-- Format + destination -->
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Format" Style="{StaticResource FieldLabel}"/>
-                            <UniformGrid Rows="1">
+                            <!-- HDR formats on the top row, SDR on the bottom -->
+                            <UniformGrid Rows="2" Columns="3">
                                 <RadioButton x:Name="FmtJxr" GroupName="fmt" Style="{StaticResource Seg}" Content="JXR" Checked="Format_Checked"/>
                                 <RadioButton x:Name="FmtHdrPng" GroupName="fmt" Style="{StaticResource Seg}" Content="HDR PNG" Checked="Format_Checked"/>
+                                <RadioButton x:Name="FmtUltraHdr" GroupName="fmt" Style="{StaticResource Seg}" Content="Ultra HDR" Checked="Format_Checked"/>
                                 <RadioButton x:Name="FmtPng" GroupName="fmt" Style="{StaticResource Seg}" Content="PNG" Checked="Format_Checked"/>
                                 <RadioButton x:Name="FmtJpg" GroupName="fmt" Style="{StaticResource Seg}" Content="JPG" Checked="Format_Checked"/>
                                 <RadioButton x:Name="FmtBoth" GroupName="fmt" Style="{StaticResource Seg}" Content="Both" Checked="Format_Checked"/>

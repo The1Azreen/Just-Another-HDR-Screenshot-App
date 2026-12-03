@@ -11,7 +11,8 @@ namespace HdrScreenshot.Imaging;
 
 /// <summary>
 /// Opens images as scRGB so the viewer can show them in HDR:
-/// HDR PNGs tagged with cICP (PQ / HLG), float formats via WIC (JPEG XR, etc.), and ordinary SDR images.
+/// HDR PNGs tagged with cICP (PQ / HLG), Ultra HDR (gain map) JPEGs, float formats via WIC (JPEG XR, etc.),
+/// and ordinary SDR images.
 /// </summary>
 public static class ImageLoader
 {
@@ -22,9 +23,15 @@ public static class ImageLoader
     public static HdrImage Load(string path, double sdrWhiteNits)
     {
         string name = Path.GetFileNameWithoutExtension(path);
-        if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext == ".png")
         {
             var hdr = TryLoadCicpPng(path, sdrWhiteNits, name);
+            if (hdr != null) return hdr;
+        }
+        else if (ext is ".jpg" or ".jpeg")
+        {
+            var hdr = UltraHdr.TryLoad(File.ReadAllBytes(path), sdrWhiteNits, name);
             if (hdr != null) return hdr;
         }
         return LoadWithWic(path, sdrWhiteNits, name);

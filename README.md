@@ -35,6 +35,7 @@ Windows Photos shows HDR PNGs washed out, and most editors can't show HDR at all
   - Your latest capture.
   - **JXR** files, including Xbox Game Bar captures.
   - **HDR PNG** (PQ or HLG, as written by this app, Chrome or cameras).
+  - **Ultra HDR JPEG** (gain map), as written by this app and Android phones.
   - Ordinary PNG, JPG, BMP, TIFF and WebP files.
 
   Use **Open image…** or drop a file anywhere on the window.
@@ -55,6 +56,7 @@ Windows Photos shows HDR PNGs washed out, and most editors can't show HDR at all
 - **Real HDR output**
   - **JXR**: lossless FP16 scRGB, the same format Xbox Game Bar uses. Opens in HDR in Windows Photos.
   - **HDR PNG**: 16-bit BT.2020 PQ with `cICP` + `cLLi` chunks. Displays in HDR in Chrome, Edge and other HDR-aware viewers. Windows Photos doesn't read the `cICP` tag yet, so it shows these files grey and washed out. Use JXR for Photos.
+  - **Ultra HDR**: a JPEG with an HDR gain map (Android Ultra HDR / Adobe gain map format). Chrome, Edge and Android show it in HDR; every other app and site sees an ordinary tone-mapped JPEG. Best for sharing, because it never looks wrong.
 - **SDR tone mapping** for PNG/JPG/clipboard
   - **Natural** (BT.2390 EETF): SDR content stays exactly as it looked, and highlights roll off smoothly. This is the default.
   - **Filmic** (Hable), **Reinhard**, or **Clip** (no tone mapping).
@@ -93,6 +95,7 @@ Or run from source: `dotnet run --project src\HdrScreenshot`.
 | SDR white level and HDR state come from `DisplayConfigGetDeviceInfo`; peak luminance comes from `IDXGIOutput6` | [Capture/Displays.cs](src/HdrScreenshot/Capture/Displays.cs) |
 | Stats (robust 99.99th-percentile peak) and tone mapping run in parallel on the FP16 data | [Imaging/ToneMapper.cs](src/HdrScreenshot/Imaging/ToneMapper.cs) |
 | JXR goes through WIC; HDR PNG uses a small built-in PNG writer | [Imaging/Exporters.cs](src/HdrScreenshot/Imaging/Exporters.cs) |
+| Ultra HDR stores log2(HDR ÷ SDR luminance) per pixel as a greyscale JPEG gain map, appended to the SDR JPEG with `hdrgm` XMP and an MPF index | [Imaging/UltraHdr.cs](src/HdrScreenshot/Imaging/UltraHdr.cs) |
 | The HDR viewer hosts a Win32 child window with an FP16 scRGB swap chain drawn by Direct2D, so DWM composites it in HDR | [UI/HdrView.cs](src/HdrScreenshot/UI/HdrView.cs), [Imaging/ImageLoader.cs](src/HdrScreenshot/Imaging/ImageLoader.cs) |
 
 In scRGB, 1.0 = 80 nits. A pixel is "HDR" when it's brighter than the monitor's SDR white (`SDRWhiteLevel / 1000 × 80` nits).
