@@ -43,6 +43,8 @@ public partial class MainWindow : Window
     private bool _exiting;
     private string? _engineError;
     private Point _panOrigin;
+    private IntPtr _noticeMonitor;
+    private readonly System.Windows.Threading.DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainWindow()
     {
@@ -51,9 +53,18 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closing += OnClosing;
-        Activated += (_, _) => { if (!_loading && !_busy) { RefreshDisplays(); UpdateDisplayNotice(); } };
-        LocationChanged += (_, _) => UpdateDisplayNotice();
+        Activated += (_, _) => { if (!_loading && !_busy) { RefreshDisplays(); UpdateDisplayNotice(force: true); } };
+        LocationChanged += (_, _) => UpdateDisplayNotice();   // cheap unless the window crossed onto another monitor
         PreviewKeyDown += OnKeyDown;
+        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _settings.Save(); };
+    }
+
+    /// <summary>Saves settings a moment after the last change, so a crash or kill while in the tray doesn't lose them.</summary>
+    private void QueueSave()
+    {
+        if (_loading) return;   // OnLoaded pushes the saved values into the controls; nothing has changed yet
+        _saveTimer.Stop();
+        _saveTimer.Start();
     }
 
     // ================================================================== lifecycle
@@ -142,6 +153,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        _saveTimer.Stop();
         _settings.Save();
         if (!_exiting && _settings.RunInTray)
         {
@@ -179,6 +191,11 @@ public partial class MainWindow : Window
         {
             handled = true;
             _ = OnHotkey(wParam.ToInt32());
+        }
+        else if (msg == WM_DISPLAYCHANGE && !_loading && !_busy)
+        {
+            RefreshDisplays();
+            UpdateDisplayNotice(force: true);
         }
         return IntPtr.Zero;
     }
@@ -253,10 +270,14 @@ public partial class MainWindow : Window
     {
         _settings.Mode = sender == ModeScreen ? SourceMode.Screen : sender == ModeApp ? SourceMode.App : SourceMode.Region;
         if (IsLoaded) ApplyMode();
+        QueueSave();
     }
 
-    private void Delay_Checked(object sender, RoutedEventArgs e) =>
+    private void Delay_Checked(object sender, RoutedEventArgs e)
+    {
         _settings.DelaySeconds = int.Parse((string)((RadioButton)sender).Tag);
+        QueueSave();
+    }
 
     private void Option_Click(object sender, RoutedEventArgs e)
     {
@@ -265,6 +286,7 @@ public partial class MainWindow : Window
         _settings.AutoSave = AutoSaveCheck.IsChecked == true;
         _settings.CopyToClipboard = ClipboardCheck.IsChecked == true;
         _settings.RunInTray = TrayCheck.IsChecked == true;
+        QueueSave();
     }
 
     private void Autostart_Click(object sender, RoutedEventArgs e)
@@ -390,8 +412,8 @@ public partial class MainWindow : Window
     {
         var displays = Displays.Enumerate();
         var snapRects = WindowList.SnapRects(_hwnd);
-        var captures = new List<HdrImage>();
-        foreach (var d in displays) captures.Add(await _engine!.CaptureDisplayAsync(d, Options));
+        // All monitors at once, so the frozen frames match in time (and N monitors don't cost N frame waits)
+        var captures = await Task.WhenAll(displays.Select(d => _engine!.CaptureDisplayAsync(d, Options)));
 
         var tm = CurrentToneMap();
         var frames = await Task.Run(() => captures.Select((c, i) =>
@@ -556,6 +578,7 @@ public partial class MainWindow : Window
         if (ToneHint != null) ToneHint.Text = ToneMapper.Describe(_settings.ToneMap);
         _ = RenderPreview();
         ToneMapChangedForViewer();
+        QueueSave();
     }
 
     private void Exposure_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -564,6 +587,7 @@ public partial class MainWindow : Window
         UpdateExposureLabel();
         _ = RenderPreview();
         ToneMapChangedForViewer();
+        QueueSave();
     }
 
     private void Exposure_Reset(object sender, MouseButtonEventArgs e) => ExposureSlider.Value = 0;
@@ -578,6 +602,7 @@ public partial class MainWindow : Window
         _settings.Format = sender == FmtJxr ? ExportFormat.Jxr : sender == FmtHdrPng ? ExportFormat.HdrPng
                          : sender == FmtPng ? ExportFormat.Png : sender == FmtJpg ? ExportFormat.Jpg : ExportFormat.HdrAndSdr;
         if (FormatHint != null) FormatHint.Text = Exporters.Describe(_settings.Format);
+        QueueSave();
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -591,6 +616,7 @@ public partial class MainWindow : Window
         {
             _settings.SaveFolder = dlg.FolderName;
             FolderBox.Text = dlg.FolderName;
+            QueueSave();
         }
     }
 
@@ -721,7 +747,7 @@ public partial class MainWindow : Window
         ViewerPage.Visibility = viewer ? Visibility.Visible : Visibility.Collapsed;
         if (viewer)
         {
-            UpdateDisplayNotice();
+            UpdateDisplayNotice(force: true);
             if (_viewerDirty || _viewerWhite != DisplayWhiteForViewer()) _ = RefreshViewer();
         }
     }
@@ -732,8 +758,18 @@ public partial class MainWindow : Window
     private double DisplayWhiteForViewer()
     {
         if (_hwnd == IntPtr.Zero) return 80;
-        var d = Displays.ForWindow(_hwnd);
+        var d = CurrentDisplay();
         return d.HdrEnabled ? d.SdrWhiteNits : 80;
+    }
+
+    /// <summary>
+    /// The monitor this window is on, from the list <see cref="RefreshDisplays"/> keeps (refreshed on activation and
+    /// display changes), so it's cheap enough to call while the window is being dragged.
+    /// </summary>
+    private DisplayInfo CurrentDisplay()
+    {
+        var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
+        return _displays.FirstOrDefault(d => d.Handle == monitor) ?? Displays.ForMonitor(monitor);
     }
 
     private async Task RefreshViewer()
@@ -799,10 +835,13 @@ public partial class MainWindow : Window
         };
     }
 
-    private void UpdateDisplayNotice()
+    private void UpdateDisplayNotice(bool force = false)
     {
         if (_hwnd == IntPtr.Zero || DisplayNotice == null) return;
-        var d = Displays.ForWindow(_hwnd);
+        var monitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
+        if (!force && monitor == _noticeMonitor) return;
+        _noticeMonitor = monitor;
+        var d = CurrentDisplay();
         DisplayNotice.BorderBrush = (Brush)FindResource(d.HdrEnabled ? "Good" : "Warn");
         DisplayNoticeText.Text = d.HdrEnabled
             ? $"This window is on {d.FriendlyName} with HDR on ({d.PeakNits:0} nits peak), so you're seeing real HDR."
@@ -833,7 +872,7 @@ public partial class MainWindow : Window
     private async Task OpenFile(string path)
     {
         if (_busy) return;
-        var d = Displays.ForWindow(_hwnd);
+        var d = CurrentDisplay();
         double white = d.HdrEnabled ? d.SdrWhiteNits : Displays.ReferenceWhiteNits;
         try
         {

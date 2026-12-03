@@ -50,11 +50,17 @@ public sealed class Settings
 
     public void Save()
     {
+        string temp = FilePath + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            // Write then swap, so a crash mid-write can't leave a truncated file that loads as defaults
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
+            File.Move(temp, FilePath, overwrite: true);
         }
-        catch { }
+        catch
+        {
+            try { File.Delete(temp); } catch { }
+        }
     }
 }

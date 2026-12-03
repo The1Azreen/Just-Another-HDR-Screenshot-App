@@ -29,7 +29,7 @@ internal static class Win32
     public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14, DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_CAPTION_COLOR = 35;
     public const uint MONITOR_DEFAULTTONEAREST = 2, MONITOR_DEFAULTTOPRIMARY = 1;
-    public const int WM_HOTKEY = 0x0312, WM_GETICON = 0x007F, WM_DPICHANGED = 0x02E0;
+    public const int WM_HOTKEY = 0x0312, WM_GETICON = 0x007F, WM_DPICHANGED = 0x02E0, WM_DISPLAYCHANGE = 0x007E;
     public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_NOREPEAT = 0x4000;
     public const uint SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
     public static readonly IntPtr HWND_TOPMOST = new(-1);

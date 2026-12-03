@@ -1,5 +1,5 @@
 # Builds dist\HDRScreenshot.exe
-#   .\build.ps1                 single exe, needs the .NET 8 Desktop Runtime (small)
+#   .\build.ps1                 single exe, needs the .NET 10 Desktop Runtime (small)
 #   .\build.ps1 -SelfContained  single exe with the runtime bundled (no install needed, ~70 MB)
 #   .\build.ps1 -Version 1.2.0  stamps the exe with that version (the release workflow passes the tag)
 param([switch]$SelfContained, [string]$Version)

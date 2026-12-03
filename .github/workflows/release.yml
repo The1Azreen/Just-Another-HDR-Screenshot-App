@@ -17,7 +17,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Work out version
         id: ver
@@ -38,7 +38,7 @@ jobs:
         run: |
           Remove-Item -Recurse -Force dist
           .\build.ps1 -Version ${{ steps.ver.outputs.version }}
-          Move-Item dist\HDRScreenshot.exe out\HDRScreenshot-${{ steps.ver.outputs.version }}-win-x64-needs-dotnet8.exe
+          Move-Item dist\HDRScreenshot.exe out\HDRScreenshot-${{ steps.ver.outputs.version }}-win-x64-needs-dotnet10.exe
 
       - uses: actions/upload-artifact@v4
         with:

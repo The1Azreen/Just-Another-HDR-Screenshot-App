@@ -56,8 +56,11 @@ public static class Displays
         return list.OrderByDescending(d => d.IsPrimary).ThenBy(d => d.Bounds.Left).ThenBy(d => d.Bounds.Top).ToList();
     }
 
-    public static DisplayInfo ForMonitor(IntPtr hMonitor) =>
-        Enumerate().FirstOrDefault(d => d.Handle == hMonitor) ?? Enumerate().First();
+    public static DisplayInfo ForMonitor(IntPtr hMonitor)
+    {
+        var all = Enumerate();
+        return all.FirstOrDefault(d => d.Handle == hMonitor) ?? all.First();
+    }
 
     public static DisplayInfo ForWindow(IntPtr hwnd) => ForMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST));
 

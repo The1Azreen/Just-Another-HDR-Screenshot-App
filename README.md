@@ -11,7 +11,7 @@ Most screenshot tools capture 8-bit and clip everything brighter than SDR white,
 Get the latest `HDRScreenshot-*.exe` from [Releases](https://github.com/The1Azreen/Just-Another-HDR-Screenshot-App/releases). There's no installer; just run the exe.
 
 - `HDRScreenshot-<version>-win-x64.exe` runs anywhere (the .NET runtime is bundled, ~70 MB).
-- `HDRScreenshot-<version>-win-x64-needs-dotnet8.exe` is much smaller but needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0).
+- `HDRScreenshot-<version>-win-x64-needs-dotnet10.exe` is much smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 The exe isn't code-signed, so the first time you run it Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
 
@@ -74,10 +74,10 @@ Windows Photos shows HDR PNGs washed out, and most editors can't show HDR at all
 
 ## Build
 
-Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
-.\build.ps1                  # dist\HDRScreenshot.exe (needs .NET 8 Desktop Runtime)
+.\build.ps1                  # dist\HDRScreenshot.exe (needs .NET 10 Desktop Runtime)
 .\build.ps1 -SelfContained   # dist\HDRScreenshot.exe with the runtime bundled
 ```
 
