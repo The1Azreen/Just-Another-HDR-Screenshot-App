@@ -53,6 +53,10 @@ Windows Photos shows HDR PNGs washed out, and most editors can't show HDR at all
   - **Screen**: any monitor, at native resolution.
   - **App**: any window, even if it's covered by other windows. You get a searchable list with icons.
   - **Region**: the screen freezes, then you drag a box. Click a window to snap to it, Enter takes the whole screen, Esc cancels.
+- **Crop before saving**
+  - Click **Crop** above the preview (or press `Ctrl+R`), then drag to move the box, or drag an edge or corner to resize it. Enter or a double-click applies; Esc cancels. **Undo crop** brings back the full capture.
+  - The crop is applied to the HDR data, so every export format, the clipboard and the HDR Viewer get the cropped image.
+  - Turn on **Crop after each capture** to get the crop box after every capture, hotkeys included. Copying and auto-save wait until you apply the crop or press **Skip** (Esc) to keep the whole image.
 - **Real HDR output**
   - **JXR**: lossless FP16 scRGB, the same format Xbox Game Bar uses. Opens in HDR in Windows Photos.
   - **HDR PNG**: 16-bit BT.2020 PQ with `cICP` + `cLLi` chunks. Displays in HDR in Chrome, Edge and other HDR-aware viewers. Windows Photos doesn't read the `cICP` tag yet, so it shows these files grey and washed out. Use JXR for Photos.
