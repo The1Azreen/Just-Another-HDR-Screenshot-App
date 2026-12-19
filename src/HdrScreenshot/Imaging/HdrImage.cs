@@ -15,16 +15,17 @@ public sealed class HdrImage
     /// <summary>True when the source display was in HDR mode.</summary>
     public bool FromHdrDisplay { get; }
     public string SourceName { get; }
-    public DateTime CapturedAt { get; } = DateTime.Now;
+    public DateTime CapturedAt { get; }
 
     /// <summary>FP16 bits → float for every possible half value (256 KB, built once).</summary>
     public static readonly float[] HalfToFloat = BuildHalfTable();
 
-    public HdrImage(int width, int height, ushort[] pixels, double sdrWhiteNits, bool fromHdrDisplay, string sourceName)
+    public HdrImage(int width, int height, ushort[] pixels, double sdrWhiteNits, bool fromHdrDisplay, string sourceName, DateTime? capturedAt = null)
     {
         if (pixels.Length != width * height * 4) throw new ArgumentException("Pixel buffer size mismatch.");
         Width = width; Height = height; Pixels = pixels;
         SdrWhiteNits = sdrWhiteNits; FromHdrDisplay = fromHdrDisplay; SourceName = sourceName;
+        CapturedAt = capturedAt ?? DateTime.Now;
     }
 
     public HdrImage Crop(int x, int y, int w, int h)
@@ -34,7 +35,7 @@ public sealed class HdrImage
         var dst = new ushort[w * h * 4];
         for (int row = 0; row < h; row++)
             Array.Copy(Pixels, ((y + row) * Width + x) * 4, dst, row * w * 4, w * 4);
-        return new HdrImage(w, h, dst, SdrWhiteNits, FromHdrDisplay, SourceName);
+        return new HdrImage(w, h, dst, SdrWhiteNits, FromHdrDisplay, SourceName, CapturedAt);   // same capture, same file name
     }
 
     private static float[] BuildHalfTable()

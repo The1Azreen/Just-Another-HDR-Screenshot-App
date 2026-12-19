@@ -161,6 +161,8 @@
                             </UniformGrid>
                             <CheckBox x:Name="CursorCheck" Content="Include mouse cursor" Margin="0,16,0,0" Click="Option_Click"/>
                             <CheckBox x:Name="HideCheck" Content="Hide this window while capturing" Click="Option_Click"/>
+                            <CheckBox x:Name="CropAfterCheck" Content="Crop after each capture" Click="Option_Click"
+                                      ToolTip="Open the crop box after every capture. Copying and auto-save wait until you apply or skip it."/>
                         </StackPanel>
 
                         <Button Grid.Row="4" x:Name="CaptureButton" Style="{StaticResource AccentButton}" Content="Capture" Margin="0,20,0,0" Click="Capture_Click"/>
@@ -198,7 +200,18 @@
 
                         <Grid>
                             <TextBlock Text="Preview" Style="{StaticResource Section}" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <StackPanel x:Name="CropBar" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
+                                <TextBlock x:Name="CropHint" Text="Drag to crop  ·  Enter to apply  ·  Esc to cancel" FontSize="12.5" Foreground="{StaticResource Muted}"
+                                           VerticalAlignment="Center" Margin="0,0,20,0"/>
+                                <Button Style="{StaticResource LinkButton}" Content="Select all" VerticalAlignment="Center" Margin="0,0,20,0" Click="CropSelectAll_Click"/>
+                                <Button x:Name="CropCancelButton" Style="{StaticResource FlatButton}" Content="Cancel" Padding="14,5" FontSize="12" Click="CropCancel_Click"/>
+                                <Button x:Name="CropApplyButton" Style="{StaticResource AccentButton}" Content="Apply crop" Padding="14,5" FontSize="12" Margin="8,0,0,0" Click="CropApply_Click"/>
+                            </StackPanel>
+                            <StackPanel x:Name="PreviewBar" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="ResetCropButton" Style="{StaticResource LinkButton}" Content="Undo crop" VerticalAlignment="Center"
+                                        Margin="0,0,20,0" Click="ResetCrop_Click" ToolTip="Go back to the full capture" Visibility="Collapsed"/>
+                                <Button x:Name="CropButton" Style="{StaticResource LinkButton}" Content="Crop" VerticalAlignment="Center"
+                                        Margin="0,0,20,0" Click="Crop_Click" ToolTip="Crop the capture before saving or copying (Ctrl+R)"/>
                                 <Button x:Name="ViewHdrButton" Style="{StaticResource LinkButton}" Content="View in HDR" VerticalAlignment="Center"
                                         Margin="0,0,20,0" Click="ViewHdr_Click" ToolTip="Open this capture in the HDR viewer"/>
                                 <ToggleButton x:Name="ZebraToggle" Style="{StaticResource ToggleChip}" Content="Show HDR areas"
@@ -219,6 +232,7 @@
                                        RenderOptions.BitmapScalingMode="HighQuality"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </ScrollViewer>
+                            <Grid x:Name="CropHost" Visibility="Collapsed"/>
                             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center">
                                 <Image x:Name="EmptyLogo" Width="64" Height="64" RenderOptions.BitmapScalingMode="NearestNeighbor" Opacity="0.55"/>
                                 <TextBlock Text="Nothing captured yet" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,16,0,6"/>

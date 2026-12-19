@@ -39,6 +39,10 @@ public partial class MainWindow : Window
 
     private Point? _panStart;
 
+    private CropOverlay? _cropOverlay;
+    private HdrImage? _uncropped;   // the full capture, while a cropped version of it is current
+    private TaskCompletionSource? _cropDone;   // set while a new capture waits on "Crop after each capture"
+
     private TrayIcon? _tray;
     private bool _exiting;
     private string? _engineError;
@@ -125,6 +129,7 @@ public partial class MainWindow : Window
         ExposureSlider.Value = _settings.Exposure;
         CursorCheck.IsChecked = _settings.IncludeCursor;
         HideCheck.IsChecked = _settings.HideWhileCapturing;
+        CropAfterCheck.IsChecked = _settings.CropAfterCapture;
         AutoSaveCheck.IsChecked = _settings.AutoSave;
         ClipboardCheck.IsChecked = _settings.CopyToClipboard;
         FolderBox.Text = _settings.SaveFolder;
@@ -146,6 +151,11 @@ public partial class MainWindow : Window
             EmptyHint.Text = "Screen capture is unavailable on this PC:\n" + _engineError;
         }
 
+        _cropOverlay = new CropOverlay(PreviewImage);
+        _cropOverlay.ApplyRequested += () => _ = ApplyCrop();
+        _cropOverlay.SelectionChanged += () => CropApplyButton.IsEnabled = !_cropOverlay.IsWholeImage;
+        CropHost.Children.Add(_cropOverlay);
+
         RefreshDisplays();
         CreateHdrView();
         _loading = false;
@@ -155,6 +165,7 @@ public partial class MainWindow : Window
     {
         _saveTimer.Stop();
         _settings.Save();
+        EndCrop();   // a capture waiting on the crop box goes ahead uncropped
         if (!_exiting && _settings.RunInTray)
         {
             // Keep running so the hotkeys keep working; Exit is in the tray menu
@@ -203,7 +214,13 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.FocusedElement is TextBox) return;
-        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, e); e.Handled = true; }
+        if (IsCropping && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (e.Key == Key.Enter) { _ = ApplyCrop(); e.Handled = true; return; }
+            if (e.Key == Key.Escape) { EndCrop(); e.Handled = true; return; }
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R) { Crop_Click(this, e); e.Handled = true; }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S) { Save_Click(this, e); e.Handled = true; }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.C) { Copy_Click(this, e); e.Handled = true; }
         else if (e.Key == Key.F5) { RefreshDisplays(); RefreshWindows(); e.Handled = true; }
     }
@@ -283,6 +300,7 @@ public partial class MainWindow : Window
     {
         _settings.IncludeCursor = CursorCheck.IsChecked == true;
         _settings.HideWhileCapturing = HideCheck.IsChecked == true;
+        _settings.CropAfterCapture = CropAfterCheck.IsChecked == true;
         _settings.AutoSave = AutoSaveCheck.IsChecked == true;
         _settings.CopyToClipboard = ClipboardCheck.IsChecked == true;
         _settings.RunInTray = TrayCheck.IsChecked == true;
@@ -438,6 +456,21 @@ public partial class MainWindow : Window
     {
         await SetCurrentImage(img);
 
+        bool cropShown = false;
+        if (_settings.CropAfterCapture && _cropOverlay != null)
+        {
+            // Wait for Apply or Skip, so the clipboard and auto-save get the cropped image
+            BringToFront();
+            TabCapture.IsChecked = true;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (StartCrop(done))
+            {
+                cropShown = true;
+                CaptureButton.Content = "Waiting for crop…";
+                await done.Task;
+            }
+        }
+
         var notes = new List<string>();
         if (_settings.CopyToClipboard && await CopySdr()) notes.Add("copied to clipboard");
         List<string>? files = null;
@@ -447,7 +480,11 @@ public partial class MainWindow : Window
             if (files != null) notes.Add("saved " + string.Join(" + ", files.Select(Path.GetExtension)));
         }
 
-        if (fromHotkey && notes.Count > 0 && _bitmap != null)
+        if (cropShown)
+        {
+            if (notes.Count > 0 && files == null) SetStatus(char.ToUpper(notes[0][0]) + string.Join(", ", notes)[1..], "Good");
+        }
+        else if (fromHotkey && notes.Count > 0 && _bitmap != null)
         {
             string title = _stats?.HasHdrContent == true ? "HDR screenshot captured" : "Screenshot captured";
             string detail = char.ToUpper(notes[0][0]) + string.Join(", ", notes)[1..];
@@ -460,6 +497,8 @@ public partial class MainWindow : Window
     /// <summary>Makes <paramref name="img"/> the image both tabs work on (preview, export, HDR viewer).</summary>
     private async Task SetCurrentImage(HdrImage img)
     {
+        EndCrop();
+        _uncropped = null;
         _image = img;
         _stats = await Task.Run(() => ToneMapper.Analyze(img));
         _lastSaved = null;
@@ -569,6 +608,76 @@ public partial class MainWindow : Window
         PreviewScroll.ReleaseMouseCapture();
     }
 
+    // ================================================================== crop
+
+    private bool IsCropping => CropHost.Visibility == Visibility.Visible;
+
+    private void Crop_Click(object sender, RoutedEventArgs e)
+    {
+        if (TabCapture.IsChecked == true) StartCrop(null);
+    }
+
+    /// <summary>
+    /// Opens the crop box. With <paramref name="done"/> (a new capture from "Crop after each capture"), it's completed
+    /// once the crop is applied or skipped, and Cancel reads "Skip" because the capture goes ahead either way.
+    /// </summary>
+    private bool StartCrop(TaskCompletionSource? done)
+    {
+        if (_image == null || _cropOverlay == null || IsCropping) return false;
+        _cropDone = done;
+        ZoomFit.IsChecked = true;   // the crop box works on the fitted preview
+        CropCancelButton.Content = done != null ? "Skip" : "Cancel";
+        CropHint.Text = done != null ? "Drag to crop  ·  Enter to apply  ·  Esc to keep the whole capture"
+                                     : "Drag to crop  ·  Enter to apply  ·  Esc to cancel";
+        CropBar.Visibility = CropHost.Visibility = Visibility.Visible;
+        PreviewBar.Visibility = Visibility.Collapsed;
+        _cropOverlay.Begin(_image.Width, _image.Height);
+        return true;
+    }
+
+    private void EndCrop()
+    {
+        if (!IsCropping) return;
+        CropBar.Visibility = CropHost.Visibility = Visibility.Collapsed;
+        PreviewBar.Visibility = Visibility.Visible;
+        var done = _cropDone;
+        _cropDone = null;
+        done?.TrySetResult();
+    }
+
+    private void CropCancel_Click(object sender, RoutedEventArgs e) => EndCrop();
+    private void CropSelectAll_Click(object sender, RoutedEventArgs e) => _cropOverlay?.SelectAll();
+    private async void CropApply_Click(object sender, RoutedEventArgs e) => await ApplyCrop();
+
+    /// <summary>Replaces the current image with the selected part of it. The full capture is kept for Undo crop.</summary>
+    private async Task ApplyCrop()
+    {
+        if (!IsCropping || _image == null || _cropOverlay == null) return;
+        if (_cropOverlay.IsWholeImage) { EndCrop(); return; }
+        // Held back until the cropped image is current, so a waiting capture doesn't save the old one
+        var done = _cropDone;
+        _cropDone = null;
+        try
+        {
+            var r = _cropOverlay.Selection;
+            var src = _image;
+            var original = _uncropped ?? src;
+            var cropped = await Task.Run(() => src.Crop(r.X, r.Y, r.Width, r.Height));
+            if (src != _image) return;   // a new capture arrived meanwhile
+            await SetCurrentImage(cropped);
+            _uncropped = original;
+            ResetCropButton.Visibility = Visibility.Visible;
+            SetStatus($"Cropped to {cropped.Width} × {cropped.Height}", "Muted");
+        }
+        finally { done?.TrySetResult(); }
+    }
+
+    private async void ResetCrop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_uncropped == null) return;
+        await SetCurrentImage(_uncropped);
+    }
+
     // ================================================================== tone mapping + output settings
 
     private void ToneMap_Checked(object sender, RoutedEventArgs e)
@@ -626,14 +735,17 @@ public partial class MainWindow : Window
     private void UpdateOutputButtons()
     {
         bool has = _image != null;
-        SaveButton.IsEnabled = CopyButton.IsEnabled = has;
+        SaveButton.IsEnabled = CopyButton.IsEnabled = CropButton.IsEnabled = has;
+        ResetCropButton.Visibility = _uncropped != null ? Visibility.Visible : Visibility.Collapsed;
         RevealButton.IsEnabled = true;
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_image == null || !SaveButton.IsEnabled) return;
-        await SaveCurrent();
+        bool deliverSaves = _cropDone != null && _settings.AutoSave;
+        await ApplyCrop();   // saving while the crop box is up saves what's selected
+        if (!deliverSaves) await SaveCurrent();
     }
 
     private async Task<List<string>?> SaveCurrent()
@@ -671,6 +783,9 @@ public partial class MainWindow : Window
     private async void Copy_Click(object sender, RoutedEventArgs e)
     {
         if (_image == null) return;
+        bool deliverCopies = _cropDone != null && _settings.CopyToClipboard;
+        await ApplyCrop();
+        if (deliverCopies) return;
         if (await CopySdr()) SetStatus("Copied the tone-mapped image to the clipboard", "Good");
     }
 

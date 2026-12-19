@@ -13,6 +13,8 @@ public sealed class Settings
     public int DelaySeconds { get; set; }
     public bool IncludeCursor { get; set; }
     public bool HideWhileCapturing { get; set; } = true;
+    /// <summary>Open the crop box after every capture, before it's copied or auto-saved.</summary>
+    public bool CropAfterCapture { get; set; }
     public ToneMapMode ToneMap { get; set; } = ToneMapMode.Natural;
     public double Exposure { get; set; }
     public ExportFormat Format { get; set; } = ExportFormat.HdrAndSdr;
